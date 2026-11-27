@@ -1,0 +1,24 @@
+# Personal config (auto-created from config.example.json on first run)
+config.json
+log.txt
+log.txt.1
+
+# AMD proprietary binaries — copied from the locally installed Ryzen Master
+# SDK by build.ps1. DO NOT redistribute (AMD license forbids it).
+bin/Platform.dll
+bin/Device.dll
+
+# Build artifacts
+bin/*.exp
+bin/*.lib
+bin/*.obj
+src/*.obj
+
+# Python
+__pycache__/
+*.pyc
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
