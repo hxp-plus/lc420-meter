@@ -85,8 +85,19 @@ All edits hot-reload automatically (file mtime is polled).
 
 ### Start on boot without UAC prompts
 
-Task Scheduler → Create Task: trigger *At log on*, action *Start a program* →
-`<repo folder>\LC420-Meter.bat`, ✔ *Run with highest privileges*.
+One-shot script (auto-elevates once):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File autostart-install.ps1      # install
+powershell -ExecutionPolicy Bypass -File autostart-uninstall.ps1    # remove
+```
+
+It registers a scheduled task ("LC420 Meter"): *At log on* + 30 s delay +
+*Run with highest privileges* — silent on every boot afterwards.
+
+Equivalent manual setup: Task Scheduler → Create Task: trigger *At log on*,
+action *Start a program* → `<repo folder>\LC420-Meter.bat`,
+✔ *Run with highest privileges*.
 
 ### Conflicts with Armoury Crate
 

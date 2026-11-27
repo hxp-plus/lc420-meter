@@ -122,9 +122,7 @@ class TempSource:
         self.cli_ok = False
         self._cached = None
         self._stop = threading.Event()
-        if not os.path.exists(WRAPPER):
-            log("缺少 %s —— 将使用 CLI 温度源；建议运行 build.ps1 编译以获得秒级刷新" % WRAPPER)
-        else:
+        if os.path.exists(WRAPPER):
             try:
                 os.add_dll_directory(SDK_BIN)
             except OSError:
@@ -134,14 +132,16 @@ class TempSource:
                 self.dll.lc420_temp_open.restype = ctypes.c_int
                 self.dll.lc420_temp_get.restype = ctypes.c_int
                 self.dll.lc420_temp_get.argtypes = [ctypes.POINTER(ctypes.c_double)]
-                rc = self.dll.lc420_temp_open()
-                if rc != 0:
-                    log("lc420_temp_open 返回 %d（驱动未运行或非管理员？）" % rc)
-                    self.dll = None
             except Exception as e:
                 log("加载 lc420_temp.dll 失败: %s" % e)
                 self.dll = None
-        if self.dll is None:
+        if self.dll is not None:
+            # open() 幂等；驱动开机时可能晚就绪，read() 里会持续重试
+            rc = self.dll.lc420_temp_open()
+            if rc != 0:
+                log("温度驱动暂未就绪 (rc=%d)，后台持续重试" % rc)
+        else:
+            log("缺少 %s —— 将使用 CLI 温度源；建议运行 build.ps1 编译以获得秒级刷新" % WRAPPER)
             self.cli_ok = os.path.exists(RMSDK_CLI)
             if self.cli_ok:
                 threading.Thread(target=self._cli_loop, daemon=True).start()
@@ -364,14 +364,16 @@ def main():
     src = TestSource() if cfg["test_mode"] else TempSource()
     meter = Meter()
     if not meter.open():
-        log("未找到 LC420（USB %04X:%04X 接口2）。请确认水冷 USB 线已接好。" % (VID, PID))
-        return 1
-    meter.init_seq()
-    log("LC420 已连接，温度源就绪（test_mode=%s）" % cfg["test_mode"])
+        log("未找到 LC420（USB %04X:%04X 接口2）——开机时 USB 可能晚就绪，正在等待…" % (VID, PID))
 
     stop_evt = threading.Event()
     state = {"paused": False, "reload": False, "quit": False}
     threading.Thread(target=run_tray, args=(stop_evt, state), daemon=True).start()
+
+    connected = meter.dev is not None
+    if connected:
+        meter.init_seq()
+        log("LC420 已连接，温度源就绪（test_mode=%s）" % cfg["test_mode"])
 
     last_level, last_write, fails, t_err = -1, 0.0, 0, 0.0
     try:
@@ -396,6 +398,16 @@ def main():
                 stop_evt.wait(0.5)
                 continue
 
+            if not connected:  # 等待 LC420 USB 枚举就绪（开机常见）
+                if meter.open():
+                    meter.init_seq()
+                    connected = True
+                    last_level = -1
+                    log("LC420 已连接，温度源就绪（test_mode=%s）" % cfg["test_mode"])
+                else:
+                    stop_evt.wait(3.0)
+                    continue
+
             now = time.time()
             temp = None if now - t_err < 5 else src.read()
             if temp is None:
@@ -418,10 +430,8 @@ def main():
                 except Exception as e:
                     log("写灯条失败，尝试重开设备: %s" % e)
                     meter.close()
+                    connected = False
                     time.sleep(1.0)
-                    if not meter.open():
-                        log("重开失败，5 秒后重试")
-                        stop_evt.wait(4.0)
             refresh_tray(state, level, temp)
             stop_evt.wait(max(0.5, cfg["poll_seconds"]))
     except KeyboardInterrupt:

@@ -74,9 +74,19 @@ build.ps1 在你本机一键补齐。**
 | `calibration_offset` | `0` | 温度偏移（°C） |
 | `test_mode` | `false` | `true`=正弦假温度驱动灯条（免管理员，验硬件用） |
 
-### 开机自启（免 UAC 弹框）
+### 开机自启（推荐，免 UAC 弹窗）
 
-任务计划程序 → 创建任务：触发器"登录时"；操作"启动程序"→
+一键脚本（自动请求一次提权）：
+
+```
+powershell -ExecutionPolicy Bypass -File autostart-install.ps1      # 安装
+powershell -ExecutionPolicy Bypass -File autostart-uninstall.ps1    # 卸载
+```
+
+原理：注册计划任务「LC420 Meter」＝登录时触发 + 延时 30 秒 + 最高权限运行，
+之后每次开机自动上工，全程无弹框。
+
+手动等价做法：任务计划程序 → 创建任务：触发器"登录时"；操作"启动程序"→
 `<仓库目录>\LC420-Meter.bat`；勾选 **「使用最高权限运行」**。
 
 ### 与 Armoury Crate 冲突？
