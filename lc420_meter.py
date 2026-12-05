@@ -287,31 +287,30 @@ def _icon_font(px):
 
 
 def make_icon_img(level, temp):
-    """64x64 图标：圆角深色底 + 居中温度数字（颜色 = 当前点亮的最高格颜色）。"""
+    """透明背景、纯数字：温度数字最大化撑满图标。
+    1px 深色描边仅为保证在浅色任务栏上也可读，不是背景板。"""
     from PIL import Image, ImageDraw
-    W, H = 64, 64
+    W = H = 64
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([2, 2, W - 2, H - 2], 12, fill=(24, 24, 29, 235),
-                        outline=(105, 105, 115, 255), width=2)
     txt = "--" if temp is None else str(int(round(temp)))
     if 1 <= level <= len(CURRENT_COLORS):
         c = CURRENT_COLORS[level - 1]
         col = ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255)
     else:
-        col = (215, 215, 220, 255)
-    f = _icon_font(24 if len(txt) >= 3 else 30)
-    try:
-        b = d.textbbox((0, 0), txt, font=f)
-        x = (W - (b[2] - b[0])) / 2 - b[0]
-        y = (H - (b[3] - b[1])) / 2 - b[1]
-        d.text((x, y), txt, font=f, fill=col)
-        if temp is not None:
-            fd = _icon_font(16)
-            db = d.textbbox((0, 0), "°", font=fd)
-            d.text((x + b[2] - b[0] + 2, y + 2), "°", font=fd, fill=col)
-    except Exception:
-        d.text((W // 2 - 12, H // 2 - 14), txt, fill=col)
+        col = (235, 235, 235, 255)
+    stroke = 1
+    px = 64
+    f = _icon_font(px)
+    b = d.textbbox((0, 0), txt, font=f, stroke_width=stroke)
+    while px > 10 and (b[2] - b[0] > W - 2 or b[3] - b[1] > H - 2):
+        px -= 2
+        f = _icon_font(px)
+        b = d.textbbox((0, 0), txt, font=f, stroke_width=stroke)
+    x = (W - (b[2] - b[0])) / 2 - b[0]
+    y = (H - (b[3] - b[1])) / 2 - b[1]
+    d.text((x, y), txt, font=f, fill=col,
+           stroke_width=stroke, stroke_fill=(15, 15, 18, 210))
     return img
 
 
