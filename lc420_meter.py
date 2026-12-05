@@ -266,22 +266,52 @@ CURRENT_COLORS = []
 
 
 # ---------------------------------------------------------------- 托盘
+_font_cache = {}
+
+
+def _icon_font(px):
+    from PIL import ImageFont
+    f = _font_cache.get(px)
+    if f is None:
+        for name in ("arialbd.ttf", "segoeuib.ttf", "arial.ttf"):
+            try:
+                f = ImageFont.truetype(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                                                    "Fonts", name), px)
+                break
+            except OSError:
+                continue
+        if f is None:
+            f = ImageFont.load_default()
+        _font_cache[px] = f
+    return f
+
+
 def make_icon_img(level, temp):
+    """64x64 图标：圆角深色底 + 居中温度数字（颜色 = 当前点亮的最高格颜色）。"""
     from PIL import Image, ImageDraw
     W, H = 64, 64
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([2, 2, W - 2, H - 2], 10, fill=(25, 25, 30, 230),
-                        outline=(90, 90, 100, 255), width=2)
-    bx, bw, gap = 10, 8, 3
-    for i in range(5):
-        x0 = bx + i * (bw + gap)
-        if i < level:
-            c = CURRENT_COLORS[i] if i < len(CURRENT_COLORS) else 0x2ECC40
-            col = ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255)
-        else:
-            col = (60, 60, 66, 255)
-        d.rounded_rectangle([x0, 14, x0 + bw, 50], 3, fill=col)
+    d.rounded_rectangle([2, 2, W - 2, H - 2], 12, fill=(24, 24, 29, 235),
+                        outline=(105, 105, 115, 255), width=2)
+    txt = "--" if temp is None else str(int(round(temp)))
+    if 1 <= level <= len(CURRENT_COLORS):
+        c = CURRENT_COLORS[level - 1]
+        col = ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255)
+    else:
+        col = (215, 215, 220, 255)
+    f = _icon_font(24 if len(txt) >= 3 else 30)
+    try:
+        b = d.textbbox((0, 0), txt, font=f)
+        x = (W - (b[2] - b[0])) / 2 - b[0]
+        y = (H - (b[3] - b[1])) / 2 - b[1]
+        d.text((x, y), txt, font=f, fill=col)
+        if temp is not None:
+            fd = _icon_font(16)
+            db = d.textbbox((0, 0), "°", font=fd)
+            d.text((x + b[2] - b[0] + 2, y + 2), "°", font=fd, fill=col)
+    except Exception:
+        d.text((W // 2 - 12, H // 2 - 14), txt, fill=col)
     return img
 
 
@@ -315,8 +345,12 @@ def refresh_tray(state, level, temp):
         key = (level, None if temp is None else int(temp))
         if state.get("icon_key") != key:
             icon.icon = make_icon_img(level, temp)
-            icon.title = ("LC420 Meter — CPU %.0f°C · %d/5 格%s"
-                          % (temp, level, "（已暂停）" if state.get("paused") else ""))
+            if temp is None:
+                tstr = "读取中"
+            else:
+                tstr = "%.0f°C · %d/5 格" % (temp, level)
+            icon.title = "LC420 Meter — CPU " + tstr + \
+                ("（已暂停）" if state.get("paused") else "")
             state["icon_key"] = key
     except Exception:
         pass
